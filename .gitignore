@@ -227,3 +227,4 @@ data/*
 *.csv
 *.csv.gz
 *.parquet
+.DS_Store
