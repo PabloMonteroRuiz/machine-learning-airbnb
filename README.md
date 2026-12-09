@@ -134,19 +134,19 @@ Both the transformations and the aggregation clearly improve the model; removing
 
 ## 7. Base Model and Candidate Algorithms (notebook 06)
 
-All models are pipelines (preprocessing + model) evaluated with **5-fold cross-validation on the training set only**, so the preprocessing is always fitted on the training folds and evaluated on an unseen fold.
+All models are pipelines (preprocessing + model) evaluated with **5-fold cross-validation on the training set only**, so the preprocessing is always fitted on the training folds and evaluated on an unseen fold. Following the course methodology, the base model and the candidates use the **default hyperparameters of scikit-learn**; only the chosen algorithm is tuned (section 8).
 
 | Model | RMSE log (CV) | MdAPE | MAE (EUR) | Within ±10% |
 |---|---|---|---|---|
 | Median (naive reference) | 0.766 | 51.2% | 229,410 | 9.2% |
-| Ridge (base model) | 0.228 | 13.2% | 68,870 | 39.3% |
-| KNN (k=10) | 0.257 | 14.0% | 77,156 | 38.8% |
-| **Random Forest** | **0.183** | **8.8%** | **49,172** | **55.1%** |
-| Histogram Gradient Boosting | 0.184 | 9.8% | 51,636 | 50.9% |
+| Ridge (base model) | 0.228 | 13.2% | 68,851 | 39.3% |
+| KNN | 0.272 | 15.3% | 81,336 | 35.0% |
+| **Random Forest** | **0.186** | **8.8%** | **49,575** | **54.7%** |
+| Histogram Gradient Boosting | 0.197 | 10.9% | 56,934 | 46.4% |
 
-The base model (Ridge) is simple but reasonable: it cuts the naive error by a factor of four, but as a linear model it cannot capture the non-linear patterns of the EDA and misses the 12% target. KNN memorises the training data (training RMSE 0.021) and generalises worse than Ridge. Both tree ensembles meet the success criterion without tuning.
+The base model (Ridge) is simple but reasonable: it cuts the naive error by a factor of four, but as a linear model it cannot capture the non-linear patterns of the EDA and misses the 12% target. KNN is the weakest real model: with 39 features of very different nature, distances between properties are a poor measure of similarity. Both tree ensembles meet the success criterion with default settings.
 
-**Chosen algorithm: Random Forest**, the best on every metric and especially on the primary one (MdAPE 8.8%). Its weaknesses, overfitting (RMSE 0.095 on training folds vs 0.183 on validation) and training time (~30 s per fit), are addressed in the hyperparameter tuning stage.
+**Chosen algorithm: Random Forest**, the best on every metric and especially on the primary one (MdAPE 8.8%). Its weaknesses, overfitting (RMSE 0.081 on training folds vs 0.186 on validation) and training time (~30 s per fit), are addressed in the hyperparameter tuning stage.
 
 ## 8. Project Structure
 
