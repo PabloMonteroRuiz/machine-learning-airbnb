@@ -13,16 +13,18 @@ https://github.com/PabloMonteroRuiz/machine-learning-airbnb
 
 Pricing a property in Madrid is tricky. Sellers want to set a competitive price without leaving money on the table, buyers want to know if a listing is fair, and investors need to spot undervalued opportunities. Right now, most people rely on rough comparisons with nearby listings, advice from agents, or the cadastral reference value — none of which take into account all the characteristics that actually affect price (size, floor, building quality, amenities, how far it is from the metro, etc.).
 
-Portals like Idealista and Fotocasa offer automated estimates, but they don't explain how they reach their numbers, so you can't tell what's driving the price or whether the estimate makes sense for your specific case.
+Automated valuation models (AVMs) exist, but their accuracy is limited and often not disclosed. The best-known one, Zillow's Zestimate in the United States, publishes its accuracy: a nationwide median error of about 7% for homes that are not on the market, and below 2% only for homes already listed, where the model can see the asking price ([Zillow – Zestimate accuracy](https://www.zillow.com/zestimate/)). Spanish portals such as Idealista and Fotocasa offer automated estimates too, but they publish neither their methodology nor their accuracy, so users cannot tell what is driving the price or how much to trust the estimate.
 
-The goal of this project is to build a regression model that predicts the sale price of a residential property in Madrid based on its characteristics and location. We want the model to be interpretable — not just accurate, but useful for understanding what makes a property expensive or cheap.
+The goal of this project is to build a regression model that predicts the asking sale price of a residential property in Madrid from its characteristics and location, and to measure its accuracy transparently. We want the model to be useful for understanding what makes a property expensive or cheap, not just accurate.
+
+**Success criterion:** on a held-out test set that is never used during training or model selection, the final model should achieve a **median absolute percentage error (MdAPE) of 12% or less** (half of the properties priced within ±12% of their asking price) and clearly outperform a simple baseline model. Zillow's ~7% is obtained with transaction histories and much richer data, so 12% is an ambitious but realistic target for a model built only on listing characteristics.
 
 ## 2. Data Source
 
 We use the Madrid sale listings from the idealista18 open data product, downloaded from Kaggle:
 https://www.kaggle.com/datasets/tomstravis/georefrenced-spain-housing (file Madrid_Sale.csv).
 
-The original data were published by idealista.com and released as an open R package (https://github.com/paezha/idealista18, licence ODbL v1.0). It is documented in: Rey-Blanco et al. (2024), "A geo-referenced micro-data set of real estate listings for Spain's three largest cities", Environment and Planning B.
+The original data were published by idealista.com and released as an open R package (https://github.com/paezha/idealista18, licence ODbL v1.0). It is documented in: Rey-Blanco et al. (2024), "A geo-referenced micro-data set of real estate listings for Spain's three largest cities", Environment and Planning B. https://doi.org/10.1177/23998083241242844
 
 The file has 94,815 listings and 41 variables, extracted quarterly during 2018. Each listing includes physical attributes, amenities, cadastral building data, and distances to key locations.
 
@@ -41,13 +43,13 @@ Disadvantages:
 - Q4 is overrepresented (41.5% of unique listings).
 - UNITPRICE is PRICE / CONSTRUCTEDAREA, which is target leakage and must be excluded.
 
-To reproduce: download Madrid_Sale.csv from the Kaggle link, place it in data/, and run the notebooks in order (00 to 03).
+To reproduce: download Madrid_Sale.csv from the Kaggle link, place it in data/, and run the notebooks in order (01, 02, 03, ...).
 
 ## 3. Problem Formulation
 
 This is a supervised regression problem. We want to predict PRICE (asking sale price in EUR) from the property's characteristics.
 
-Since the price distribution is very skewed (from 21k to over 8M EUR, median around 262k), we work with log(PRICE) and transform predictions back.
+Since the price distribution is very skewed (from 21k to over 8M EUR, median around 262k), we work with log(PRICE) and transform predictions back to EUR.
 
 Each observation is one property (identified by ASSETID). Duplicates are collapsed into one row with the median price.
 
@@ -62,7 +64,7 @@ Features we use:
 | FLOOR_MISSING | Binary | 1 if floor was not reported |
 | FLATLOCATIONID | Categorical | 1 = external, 2 = internal, 0 = unknown |
 | CADCONSTRUCTIONYEAR | Continuous | Construction year (from cadastre) |
-| CADASTRALQUALITYID | Ordinal | Building quality (lower = better) |
+| CADASTRALQUALITYID | Ordinal | Building quality (lower level = higher quality; not strictly monotonic) |
 | CADMAXBUILDINGFLOOR | Discrete | Floors in the building |
 | CADDWELLINGCOUNT | Discrete | Dwellings in the building |
 | AMENITYID | Categorical | Kitchen/furniture level (1, 2, 3) |
@@ -76,27 +78,43 @@ Features we use:
 
 Excluded: UNITPRICE (leakage), ASSETID (identifier), CONSTRUCTIONYEAR (59% missing, replaced by CADCONSTRUCTIONYEAR), PARKINGSPACEPRICE (placeholder values), ISPARKINGSPACEINCLUDEDINPRICE (identical to HASPARKINGSPACE).
 
-## 4. Exploratory Data Analysis
+## 4. Approach and Evaluation
+
+**Target.** Models are trained on log(PRICE). This makes the target close to normal and turns errors into relative errors: a 30,000 EUR mistake matters much more on a 150,000 EUR flat than on a 1.5M EUR house. Predictions are transformed back to EUR with exp() before computing business metrics.
+
+**Evaluation metrics.**
+- **Primary: MdAPE** (median absolute percentage error, in EUR). It measures error in relative terms, which fits a market where prices range from 21k to 8M EUR; it is robust to a few very large errors on luxury properties; and it is the same metric that automated valuation models such as Zillow publish, so our result can be compared with them. The success criterion is MdAPE ≤ 12%.
+- **Secondary:** MAPE (mean absolute percentage error), MAE in EUR (an easy-to-read average error in money) and the share of properties predicted within ±10% of their price.
+- **Optimisation metric:** RMSE on log(PRICE), used for cross-validation and hyperparameter tuning. It is the loss the models minimise and approximately equals a relative error.
+
+**Dataset partitioning.**
+- The data are split once at the start into **80% training and 20% test**, randomly and **stratified by PERIOD**, so that every quarter has the same weight in both sets (Q4 holds 41.5% of the listings and prices per m2 rose 9.2% during 2018). The random seed is fixed for reproducibility.
+- The **test set is set aside and used only once**, for the final evaluation of the chosen model.
+- Model comparison and hyperparameter selection use **5-fold cross-validation inside the training set**. All transformations that learn from the data (scaling, encoding, feature selection) are fitted inside each fold through scikit-learn pipelines, so no information from the validation fold or the test set leaks into training.
+- Each property appears only once (duplicates were collapsed in notebook 02), so the same flat cannot end up in both training and test.
+- We do **not** use a temporal split (e.g. train on Q1–Q3, test on Q4): the business goal is to value a property at a given moment, not to forecast future prices, and with only four quarters a temporal split would train on 58% of the data and test on a different market level. The time effect is captured with the PERIOD feature instead.
+
+## 5. Exploratory Data Analysis
 
 | Notebook | What it does | Output |
 |---|---|---|
-| 00_data_loading_and_types | Load data, check types, first look | listings_00.parquet (94,815 x 41) |
-| 01_missing_and_erroneous_values | Handle missing data, errors, duplicates, leakage | listings_01.parquet (75,795 x 39) |
-| 02_distributions_and_outliers | Distributions, outliers, redundant variables | listings_02.parquet (75,795 x 38) |
-| 03_bivariate_analysis_and_conclusions | Feature-target relationships, conclusions | — |
+| 01_data_loading_and_types | Load data, check types, first look | listings_00.parquet (94,815 x 41) |
+| 02_missing_and_erroneous_values | Handle missing data, errors, duplicates, leakage | listings_01.parquet (75,795 x 39) |
+| 03_distributions_and_outliers | Distributions, outliers, redundant variables | listings_02.parquet (75,795 x 38) |
+| 04_bivariate_analysis_and_conclusions | Feature-target relationships, price map, time trend, conclusions | — |
 
-Main takeaways: size (area, bathrooms) and building quality (cadastral quality, lift, doorman) are the strongest predictors. Location works mainly as a north-south gradient. Some relationships are non-linear (construction year has a U-shape, bedrooms jump at 4+). Prices per m2 went up about 9% during 2018.
+Main takeaways: size (area, bathrooms) and building quality (cadastral quality, lift, doorman) are the strongest predictors. Location works mainly as a north-south gradient (median price 355k EUR in the northern half vs 187k EUR in the southern half). Some relationships are non-linear (construction year has a U-shape, bedrooms jump at 4+, cadastral quality is not strictly monotonic). Prices per m2 went up 9.2% during 2018.
 
-## 5. Project Structure
+## 6. Project Structure
 
 ```
 ├── data/                      # Not versioned — place Madrid_Sale.csv here
 │   └── processed/             # Parquet files generated by the notebooks
 ├── notebooks/
-│   ├── 00_data_loading_and_types.ipynb
-│   ├── 01_missing_and_erroneous_values.ipynb
-│   ├── 02_distributions_and_outliers.ipynb
-│   └── 03_bivariate_analysis_and_conclusions.ipynb
+│   ├── 01_data_loading_and_types.ipynb
+│   ├── 02_missing_and_erroneous_values.ipynb
+│   ├── 03_distributions_and_outliers.ipynb
+│   └── 04_bivariate_analysis_and_conclusions.ipynb
 ├── src/
 └── README.md
 ```
