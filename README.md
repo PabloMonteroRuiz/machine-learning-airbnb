@@ -160,61 +160,55 @@ The base model (Ridge) is simple but reasonable: it cuts the naive error by a fa
 
 ## 8. Hyperparameter Tuning (notebook 07)
 
-The default Random Forest overfits: training RMSE 0.081 vs validation 0.186. We used `RandomizedSearchCV` (30 iterations, 5-fold CV, 150 fits total) to tune 6 hyperparameters:
+Only the chosen algorithm (Random Forest) is tuned, with `RandomizedSearchCV` and the same 5-fold cross-validation on the training set as in notebook 06. The search space contains the default value of every hyperparameter, so the search is free to keep the default behaviour or to move away from it:
 
-| Hyperparameter | Search range | Best value |
-|---|---|---|
-| n_estimators | 200–500 | 253 |
-| max_depth | 10–35 | 23 |
-| min_samples_leaf | 2–25 | 5 |
-| max_features | 0.2–0.7 | 0.40 |
-| min_samples_split | 4–30 | 5 |
-| max_samples | 0.6–0.9 | 0.65 |
+| Hyperparameter | Values tried | Default | Best |
+|---|---|---|---|
+| `n_estimators` | 100, 200, 300 | 100 | 200 |
+| `max_features` | 0.2, 0.33, 0.5, 0.7, 1.0 | 1.0 | 0.5 |
+| `min_samples_leaf` | 1, 2, 4, 8 | 1 | 1 |
+| `min_samples_split` | 2, 5, 10 | 2 | 2 |
+| `max_depth` | None, 15, 25 | None | None |
 
-We chose `RandomizedSearchCV` over `GridSearchCV` because each Random Forest fit takes about 30 seconds: a full grid of 6 parameters would require thousands of combinations, while randomised search explores the space effectively with a fixed budget.
+The full grid has 540 combinations (more than 20 hours of training at ~30 s per fit), so we evaluate 20 random combinations (100 fits, about 40 minutes). The combination is chosen by its mean RMSE on log(PRICE) in the validation folds; the test set is not used.
 
-| Model | RMSE log (train) | RMSE log (CV) | MdAPE | Within ±10% |
-|---|---|---|---|---|
-| Default RF (notebook 06) | 0.081 | 0.186 | 8.8% | 54.7% |
-| Tuned RF | 0.150 | 0.193 | 9.8% | 50.8% |
+| Model | RMSE log (train) | RMSE log (CV) | MdAPE | MAE (EUR) | Within ±10% |
+|---|---|---|---|---|---|
+| Default RF (notebook 06) | 0.081 | 0.186 | 8.8% | 49,575 | 54.7% |
+| **Tuned RF** | 0.077 | **0.182** | **8.7%** | **48,753** | **55.4%** |
 
-The tuning **halved the overfitting gap** (from 0.105 to 0.043). The CV metrics are slightly worse because the default RF benefited from memorising the training data. The tuned model is more conservative but should generalise better on truly unseen data, which is confirmed in the final evaluation.
+The tuned model improves on the default one in every validation metric, although moderately: the default Random Forest was already strong. The key hyperparameter is `max_features`: considering half of the features at each split makes the trees less similar, so averaging them cancels more of their errors. Restricting the trees (larger leaves or limited depth) narrows the gap between training and validation error, but increases the validation error (0.187–0.194), so it is not chosen: what matters is the error on unseen data, not the size of the gap.
 
 ## 9. Final Training and Evaluation (notebook 08)
 
-The tuned Random Forest is trained on the entire training set (60,636 properties) and evaluated on the held-out test set (15,159 properties) for the first and only time.
+The tuned Random Forest is trained on the whole training set (60,636 properties) and evaluated **once** on the held-out test set (15,159 properties). The naive model and the base model (Ridge), trained on the same data, are evaluated on the test set as references.
 
-| Metric | Train | Test |
-|---|---|---|
-| RMSE log | 0.147 | 0.190 |
-| **MdAPE** | 7.1% | **9.5%** |
-| MAPE | 10.5% | 13.9% |
-| MAE | 39,712 EUR | 51,975 EUR |
-| Within ±10% | 63.7% | 52.0% |
-| Within ±20% | 87.8% | 79.8% |
+| Model | Set | RMSE log | MdAPE | MAPE | MAE (EUR) | Within ±10% |
+|---|---|---|---|---|---|---|
+| Random Forest | train | 0.075 | 3.4% | 5.1% | 19,452 | 87.3% |
+| **Random Forest** | **test** | **0.179** | **8.3%** | **12.7%** | **46,734** | **57.0%** |
+| Ridge (base model) | test | 0.229 | 13.3% | 17.9% | 68,786 | 38.4% |
+| Median (naive) | test | 0.763 | 51.2% | 61.7% | 227,484 | 9.3% |
 
-**The success criterion is met**: the final model achieves a test MdAPE of **9.5%**, well below the 12% target. For the typical Madrid property, the model's prediction is within ±9.5% of the asking price. Over half of all predictions (52%) fall within ±10%, and nearly 80% within ±20%.
-
-The residual analysis shows no systematic bias: errors are centred around zero, approximately symmetric, and distributed evenly across the city. Expensive properties (above ~700k EUR) are harder to predict, as expected given they are rarer in the dataset.
-
-**Feature importance.** The top 5 features account for 83.9% of the model's predictive power: GRID_CELL (neighbourhood average price), CONSTRUCTEDAREA, LOG_AREA, LATITUDE and CADASTRALQUALITYID. This confirms the EDA conclusion: price is driven by location, size and building quality.
+- **The success criterion is met:** test MdAPE 8.3% ≤ 12%, and the model clearly outperforms the base model (13.3%), with an average error about 22,000 EUR lower.
+- **The test error matches the cross-validation estimate** (RMSE 0.179 vs 0.182 in notebook 07), so the model selection process did not overfit the training data. The much lower training error (0.075) reflects that fully grown trees almost memorise the training properties; it is not an estimate of real accuracy.
+- **Residuals:** mean practically zero (no systematic bias) and symmetric. The error is highest for the cheapest fifth of the properties (below 143k EUR, MdAPE 10.6%) and for those above 1M EUR (11.0%), and 7–8% in the middle ranges. Under- and over-predictions are mixed across the map, with no zone of systematic error.
+- **Feature importance:** size (LOG_AREA and CONSTRUCTEDAREA, about 52% together) and location (GRID_CELL 23.5%, about a third with coordinates and distances) dominate, followed by bathrooms and lift, as found in the EDA.
 
 ## 10. Final Conclusions
 
-We built a regression model that predicts the asking sale price of a residential property in Madrid from 39 features covering size, building quality and location. The model is a Random Forest with tuned hyperparameters, trained on log(PRICE) and evaluated on a held-out test set of 15,159 properties.
-
-The model meets the success criterion (MdAPE 9.5% < 12%) and clearly outperforms the baseline (Ridge, MdAPE 13.2%). The most important features are the neighbourhood average price (via target-encoded grid cells), the constructed area, and the cadastral quality level.
+- We built a model that predicts the asking sale price of a residential property in Madrid from 39 features about its size, building and location. On a test set never used for any decision it reaches a **median error of 8.3%**, meeting the success criterion (≤ 12%) and clearly beating a linear base model (13.3%).
+- **What made the difference:** modelling log(PRICE), which turns errors into relative errors; the grid-cell target encoding of location (the largest single improvement in notebook 05, RMSE 0.264 → 0.228 for the base model); and a non-linear model, the Random Forest, able to capture the non-linear effects and interactions found in the EDA (MdAPE 13.2% → 8.8% in cross-validation). Hyperparameter tuning added a smaller, consistent gain (8.8% → 8.7%).
+- **Methodology:** the test set was separated at the start and used once; algorithm and hyperparameters were selected only with cross-validation on the training set, with all learned transformations inside pipelines; the agreement between the cross-validation estimate and the test result supports this process.
+- **Business value:** the model gives a transparent, instant first-pass valuation and can flag listings whose price is far from the estimate. Its error (8.3%) is above Zillow's ~7%, which uses transaction histories and much richer data, but it is obtained only from listing characteristics and its accuracy is reported openly.
 
 **Limitations:**
-- These are asking prices, not transaction prices, so the model learns what sellers ask, not what buyers pay.
-- Properties above 1M EUR are harder to predict due to fewer examples.
-- The data covers only 2018 — the model should not be used for current valuations without retraining.
-- The model does not know about interior condition, renovation state, views, or listing photos.
+- Asking prices, not transaction prices: the model learns what sellers ask, not what buyers pay.
+- It does not see the condition of the flat, views, exact street or photos.
+- Data from 2018 only: it must be retrained on recent data before valuing properties today.
+- Lower accuracy for the cheapest properties and for those above 1M EUR.
 
-**Possible improvements:**
-- Use Gradient Boosting with more careful tuning (it was close to Random Forest in notebook 06).
-- Add external data: district-level income, school ratings, noise maps.
-- Try a stacking ensemble combining Ridge and Random Forest.
+**Possible improvements:** tune gradient boosting more carefully (it was close to the Random Forest in notebook 06); add external data (income by district, noise, schools); and use more recent listings or transaction prices.
 
 ## 11. Project Structure
 
@@ -231,5 +225,6 @@ The model meets the success criterion (MdAPE 9.5% < 12%) and clearly outperforms
 │   ├── 07_hyperparameter_tuning.ipynb
 │   └── 08_final_evaluation.ipynb
 ├── src/
+├── requirements.txt
 └── README.md
 ```
