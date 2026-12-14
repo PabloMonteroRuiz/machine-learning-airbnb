@@ -158,18 +158,73 @@ The base model (Ridge) is simple but reasonable: it cuts the naive error by a fa
 
 **Chosen algorithm: Random Forest**, the best on every metric and especially on the primary one (MdAPE 8.8%). Its weaknesses, overfitting (RMSE 0.081 on training folds vs 0.186 on validation) and training time (~30 s per fit), are addressed in the hyperparameter tuning stage.
 
-## 8. Project Structure
+## 8. Hyperparameter Tuning (notebook 07)
+
+Only the chosen algorithm (Random Forest) is tuned, with `RandomizedSearchCV` and the same 5-fold cross-validation on the training set as in notebook 06. The search space contains the default value of every hyperparameter, so the search is free to keep the default behaviour or to move away from it:
+
+| Hyperparameter | Values tried | Default | Best |
+|---|---|---|---|
+| `n_estimators` | 100, 200, 300 | 100 | 200 |
+| `max_features` | 0.2, 0.33, 0.5, 0.7, 1.0 | 1.0 | 0.5 |
+| `min_samples_leaf` | 1, 2, 4, 8 | 1 | 1 |
+| `min_samples_split` | 2, 5, 10 | 2 | 2 |
+| `max_depth` | None, 15, 25 | None | None |
+
+The full grid has 540 combinations (more than 20 hours of training at ~30 s per fit), so we evaluate 20 random combinations (100 fits, about 40 minutes). The combination is chosen by its mean RMSE on log(PRICE) in the validation folds; the test set is not used.
+
+| Model | RMSE log (train) | RMSE log (CV) | MdAPE | MAE (EUR) | Within ±10% |
+|---|---|---|---|---|---|
+| Default RF (notebook 06) | 0.081 | 0.186 | 8.8% | 49,575 | 54.7% |
+| **Tuned RF** | 0.077 | **0.182** | **8.7%** | **48,753** | **55.4%** |
+
+The tuned model improves on the default one in every validation metric, although moderately: the default Random Forest was already strong. The key hyperparameter is `max_features`: considering half of the features at each split makes the trees less similar, so averaging them cancels more of their errors. Restricting the trees (larger leaves or limited depth) narrows the gap between training and validation error, but increases the validation error (0.187–0.194), so it is not chosen: what matters is the error on unseen data, not the size of the gap.
+
+## 9. Final Training and Evaluation (notebook 08)
+
+The tuned Random Forest is trained on the whole training set (60,636 properties) and evaluated **once** on the held-out test set (15,159 properties). The naive model and the base model (Ridge), trained on the same data, are evaluated on the test set as references.
+
+| Model | Set | RMSE log | MdAPE | MAPE | MAE (EUR) | Within ±10% |
+|---|---|---|---|---|---|---|
+| Random Forest | train | 0.075 | 3.4% | 5.1% | 19,452 | 87.3% |
+| **Random Forest** | **test** | **0.179** | **8.3%** | **12.7%** | **46,734** | **57.0%** |
+| Ridge (base model) | test | 0.229 | 13.3% | 17.9% | 68,786 | 38.4% |
+| Median (naive) | test | 0.763 | 51.2% | 61.7% | 227,484 | 9.3% |
+
+- **The success criterion is met:** test MdAPE 8.3% ≤ 12%, and the model clearly outperforms the base model (13.3%), with an average error about 22,000 EUR lower.
+- **The test error matches the cross-validation estimate** (RMSE 0.179 vs 0.182 in notebook 07), so the model selection process did not overfit the training data. The much lower training error (0.075) reflects that fully grown trees almost memorise the training properties; it is not an estimate of real accuracy.
+- **Residuals:** mean practically zero (no systematic bias) and symmetric. The error is highest for the cheapest fifth of the properties (below 143k EUR, MdAPE 10.6%) and for those above 1M EUR (11.0%), and 7–8% in the middle ranges. Under- and over-predictions are mixed across the map, with no zone of systematic error.
+- **Feature importance:** size (LOG_AREA and CONSTRUCTEDAREA, about 52% together) and location (GRID_CELL 23.5%, about a third with coordinates and distances) dominate, followed by bathrooms and lift, as found in the EDA.
+
+## 10. Final Conclusions
+
+- We built a model that predicts the asking sale price of a residential property in Madrid from 39 features about its size, building and location. On a test set never used for any decision it reaches a **median error of 8.3%**, meeting the success criterion (≤ 12%) and clearly beating a linear base model (13.3%).
+- **What made the difference:** modelling log(PRICE), which turns errors into relative errors; the grid-cell target encoding of location (the largest single improvement in notebook 05, RMSE 0.264 → 0.228 for the base model); and a non-linear model, the Random Forest, able to capture the non-linear effects and interactions found in the EDA (MdAPE 13.2% → 8.8% in cross-validation). Hyperparameter tuning added a smaller, consistent gain (8.8% → 8.7%).
+- **Methodology:** the test set was separated at the start and used once; algorithm and hyperparameters were selected only with cross-validation on the training set, with all learned transformations inside pipelines; the agreement between the cross-validation estimate and the test result supports this process.
+- **Business value:** the model gives a transparent, instant first-pass valuation and can flag listings whose price is far from the estimate. Its error (8.3%) is above Zillow's ~7%, which uses transaction histories and much richer data, but it is obtained only from listing characteristics and its accuracy is reported openly.
+
+**Limitations:**
+- Asking prices, not transaction prices: the model learns what sellers ask, not what buyers pay.
+- It does not see the condition of the flat, views, exact street or photos.
+- Data from 2018 only: it must be retrained on recent data before valuing properties today.
+- Lower accuracy for the cheapest properties and for those above 1M EUR.
+
+**Possible improvements:** tune gradient boosting more carefully (it was close to the Random Forest in notebook 06); add external data (income by district, noise, schools); and use more recent listings or transaction prices.
+
+## 11. Project Structure
 
 ```
 ├── data/                      # Not versioned — place Madrid_Sale.csv here
-│   └── processed/             # Parquet files, train/test sets and feature lists generated by the notebooks
+│   └── processed/             # Parquet files, train/test sets, feature lists and best hyperparameters
 ├── notebooks/
 │   ├── 01_data_loading_and_types.ipynb
 │   ├── 02_missing_and_erroneous_values.ipynb
 │   ├── 03_distributions_and_outliers.ipynb
 │   ├── 04_bivariate_analysis_and_conclusions.ipynb
 │   ├── 05_split_and_feature_engineering.ipynb
-│   └── 06_baseline_and_candidate_models.ipynb
+│   ├── 06_baseline_and_candidate_models.ipynb
+│   ├── 07_hyperparameter_tuning.ipynb
+│   └── 08_final_evaluation.ipynb
 ├── src/
+├── requirements.txt
 └── README.md
 ```
