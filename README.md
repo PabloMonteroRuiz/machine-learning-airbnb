@@ -63,7 +63,7 @@ Since the price distribution is very skewed (from 21k to over 8M EUR, median aro
 
 Each observation is one property (identified by ASSETID). Duplicates are collapsed into one row with the median price.
 
-Features we use:
+Candidate features (36). They are the starting point of the modelling: in section 6 some are transformed (e.g. CADCONSTRUCTIONYEAR becomes BUILDING_AGE and CONSTRUCTION_PERIOD), new ones are created, and AMENITYID and BUILTTYPEID_3 are removed, giving the final set of 39 model features.
 
 | Feature | Type | Description |
 |---|---|---|
@@ -100,7 +100,7 @@ Excluded: UNITPRICE (leakage), ASSETID (identifier), CONSTRUCTIONYEAR (59% missi
 **Dataset partitioning.**
 - The data are split once at the start into **80% training and 20% test**, randomly and **stratified by PERIOD**, so that every quarter has the same weight in both sets (Q4 holds 41.5% of the listings and prices per m2 rose 9.2% during 2018). The random seed is fixed for reproducibility.
 - The **test set is set aside and used only once**, for the final evaluation of the chosen model.
-- Model comparison and hyperparameter selection use **5-fold cross-validation inside the training set**. All transformations that learn from the data (scaling, encoding, feature selection) are fitted inside each fold through scikit-learn pipelines, so no information from the validation fold or the test set leaks into training.
+- Model comparison, feature selection and hyperparameter selection use **5-fold cross-validation inside the training set**. All transformations that learn from the data (scaling, one-hot encoding and the target encoding of GRID_CELL) are fitted inside each fold through scikit-learn pipelines, so no information from the validation fold or the test set leaks into training.
 - Each property appears only once (duplicates were collapsed in notebook 02), so the same flat cannot end up in both training and test.
 - We do **not** use a temporal split (e.g. train on Q1–Q3, test on Q4): the business goal is to value a property at a given moment, not to forecast future prices, and with only four quarters a temporal split would train on 58% of the data and test on a different market level. The time effect is captured with the PERIOD feature instead.
 
