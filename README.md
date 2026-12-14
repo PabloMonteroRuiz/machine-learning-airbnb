@@ -9,6 +9,16 @@
 
 https://github.com/PabloMonteroRuiz/machine-learning-airbnb
 
+## Requirements
+
+The project was developed with Python 3.14 (Anaconda). To install the exact library versions used:
+
+```bash
+pip install -r requirements.txt
+```
+
+To reproduce the results, download `Madrid_Sale.csv` (see section 2) into the `data/` folder and run the notebooks in order, from `01` to `08`. Each notebook reads the output of the previous ones from `data/processed/`.
+
 ## 1. Business Problem
 
 Pricing a property in Madrid is tricky. Sellers want to set a competitive price without leaving money on the table, buyers want to know if a listing is fair, and investors need to spot undervalued opportunities. Right now, most people rely on rough comparisons with nearby listings, advice from agents, or the cadastral reference value — none of which take into account all the characteristics that actually affect price (size, floor, building quality, amenities, how far it is from the metro, etc.).
