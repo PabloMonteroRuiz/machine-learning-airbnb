@@ -17,7 +17,7 @@ The project was developed with Python 3.14 (Anaconda). To install the exact libr
 pip install -r requirements.txt
 ```
 
-To reproduce the results, download `Madrid_Sale.csv` (see section 2) into the `data/` folder and run the notebooks in order, from `01` to `08`. Each notebook reads the output of the previous ones from `data/processed/`.
+To reproduce the results, download Madrid_Sale.csv (see section 2) into the data/ folder and run the notebooks in order, from 01 to 08. Each notebook reads the output of the previous ones from data/processed/.
 
 ## 1. Business Problem
 
@@ -128,7 +128,7 @@ Main takeaways: size (area, bathrooms) and building quality (cadastral quality, 
 | BATHS_PER_ROOM | bathrooms / bedrooms | Bathrooms are a stronger signal than bedrooms |
 | BUILDING_AGE | 2018 − construction year | Replaces the construction year |
 | CONSTRUCTION_PERIOD | Year in 6 periods | Captures the U-shape (338k EUR before 1900, 211k EUR in 1960–80, 287k EUR after 2000) |
-| GRID_CELL | ~550 m × 550 m grid cell | **Aggregation**: average log(PRICE) of each cell, computed with `TargetEncoder` inside the pipeline (cross-fitted on training folds only) |
+| GRID_CELL | ~550 m × 550 m grid cell | **Aggregation**: average log(PRICE) of each cell, computed with TargetEncoder inside the pipeline (cross-fitted on training folds only) |
 
 **Feature selection.** Candidate feature sets were compared with 5-fold cross-validation of a Ridge pipeline on the training set (RMSE on log(PRICE)):
 
@@ -160,15 +160,15 @@ The base model (Ridge) is simple but reasonable: it cuts the naive error by a fa
 
 ## 8. Hyperparameter Tuning (notebook 07)
 
-Only the chosen algorithm (Random Forest) is tuned, with `RandomizedSearchCV` and the same 5-fold cross-validation on the training set as in notebook 06. The search space contains the default value of every hyperparameter, so the search is free to keep the default behaviour or to move away from it:
+Only the chosen algorithm (Random Forest) is tuned, with RandomizedSearchCV and the same 5-fold cross-validation on the training set as in notebook 06. The search space contains the default value of every hyperparameter, so the search is free to keep the default behaviour or to move away from it:
 
 | Hyperparameter | Values tried | Default | Best |
 |---|---|---|---|
-| `n_estimators` | 100, 200, 300 | 100 | 200 |
-| `max_features` | 0.2, 0.33, 0.5, 0.7, 1.0 | 1.0 | 0.5 |
-| `min_samples_leaf` | 1, 2, 4, 8 | 1 | 1 |
-| `min_samples_split` | 2, 5, 10 | 2 | 2 |
-| `max_depth` | None, 15, 25 | None | None |
+| n_estimators | 100, 200, 300 | 100 | 200 |
+| max_features | 0.2, 0.33, 0.5, 0.7, 1.0 | 1.0 | 0.5 |
+| min_samples_leaf | 1, 2, 4, 8 | 1 | 1 |
+| min_samples_split | 2, 5, 10 | 2 | 2 |
+| max_depth | None, 15, 25 | None | None |
 
 The full grid has 540 combinations (more than 20 hours of training at ~30 s per fit), so we evaluate 20 random combinations (100 fits, about 40 minutes). The combination is chosen by its mean RMSE on log(PRICE) in the validation folds; the test set is not used.
 
@@ -177,7 +177,7 @@ The full grid has 540 combinations (more than 20 hours of training at ~30 s per 
 | Default RF (notebook 06) | 0.081 | 0.186 | 8.8% | 49,575 | 54.7% |
 | **Tuned RF** | 0.077 | **0.182** | **8.7%** | **48,753** | **55.4%** |
 
-The tuned model improves on the default one in every validation metric, although moderately: the default Random Forest was already strong. The key hyperparameter is `max_features`: considering half of the features at each split makes the trees less similar, so averaging them cancels more of their errors. Restricting the trees (larger leaves or limited depth) narrows the gap between training and validation error, but increases the validation error (0.187–0.194), so it is not chosen: what matters is the error on unseen data, not the size of the gap.
+The tuned model improves on the default one in every validation metric, although moderately: the default Random Forest was already strong. The key hyperparameter is max_features: considering half of the features at each split makes the trees less similar, so averaging them cancels more of their errors. Restricting the trees (larger leaves or limited depth) narrows the gap between training and validation error, but increases the validation error (0.187–0.194), so it is not chosen: what matters is the error on unseen data, not the size of the gap.
 
 ## 9. Final Training and Evaluation (notebook 08)
 
