@@ -174,8 +174,8 @@ The full grid has 540 combinations (more than 20 hours of training at ~30 s per 
 
 | Model | RMSE log (train) | RMSE log (CV) | MdAPE | MAE (EUR) | Within ±10% |
 |---|---|---|---|---|---|
-| Default RF (notebook 06) | 0.081 | 0.186 | 8.8% | 49,575 | 54.7% |
-| **Tuned RF** | 0.077 | **0.182** | **8.7%** | **48,753** | **55.4%** |
+| Default RF (notebook 06) | 0.081 | 0.186 | 8.8% | 49,499 | 54.7% |
+| **Tuned RF** | 0.077 | **0.182** | **8.7%** | **48,793** | **55.2%** |
 
 The tuned model improves on the default one in every validation metric, although moderately: the default Random Forest was already strong. The key hyperparameter is `max_features`: considering half of the features at each split makes the trees less similar, so averaging them cancels more of their errors. Restricting the trees (larger leaves or limited depth) narrows the gap between training and validation error, but increases the validation error (0.187–0.194), so it is not chosen: what matters is the error on unseen data, not the size of the gap.
 
@@ -185,12 +185,12 @@ The tuned Random Forest is trained on the whole training set (60,636 properties)
 
 | Model | Set | RMSE log | MdAPE | MAPE | MAE (EUR) | Within ±10% |
 |---|---|---|---|---|---|---|
-| Random Forest | train | 0.075 | 3.4% | 5.1% | 19,452 | 87.3% |
-| **Random Forest** | **test** | **0.179** | **8.3%** | **12.7%** | **46,734** | **57.0%** |
+| Random Forest | train | 0.075 | 3.4% | 5.1% | 19,400 | 87.3% |
+| **Random Forest** | **test** | **0.179** | **8.3%** | **12.7%** | **46,590** | **57.0%** |
 | Ridge (base model) | test | 0.229 | 13.3% | 17.9% | 68,786 | 38.4% |
 | Median (naive) | test | 0.763 | 51.2% | 61.7% | 227,484 | 9.3% |
 
-- **The success criterion is met:** test MdAPE 8.3% ≤ 12%, and the model clearly outperforms the base model (13.3%), with an average error about 22,000 EUR lower.
+- **The success criterion is met:** test MdAPE 8.3% ≤ 12%, and the model clearly outperforms the base model (13.3%), with an average error about 22,200 EUR lower.
 - **The test error matches the cross-validation estimate** (RMSE 0.179 vs 0.182 in notebook 07), so the model selection process did not overfit the training data. The much lower training error (0.075) reflects that fully grown trees almost memorise the training properties; it is not an estimate of real accuracy.
 - **Residuals:** mean practically zero (no systematic bias) and symmetric. The error is highest for the cheapest fifth of the properties (below 143k EUR, MdAPE 10.6%) and for those above 1M EUR (11.0%), and 7–8% in the middle ranges. Under- and over-predictions are mixed across the map, with no zone of systematic error.
 - **Feature importance:** size (LOG_AREA and CONSTRUCTEDAREA, about 52% together) and location (GRID_CELL 23.5%, about a third with coordinates and distances) dominate, followed by bathrooms and lift, as found in the EDA.
